@@ -3,6 +3,12 @@
 #include <signatures_template.h>
 #include <asext_api.h>
 
+#include <GoldSrcExt/svencoop/server/entity_hooks_ext.h>
+
+#include "angelscript_hooks.h"
+#include "utility.h"
+
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -11,6 +17,10 @@
 #ifndef _WIN32
 #    include <dlfcn.h>
 #endif
+
+static_assert(OFFSET_ENTVAR == sizeof(void*), "OFFSET_ENTVAR must match pointer size");
+static_assert(sizeof(damageinfo_t) >= sizeof(void*) * 3 + sizeof(float) + sizeof(int), "damageinfo_t layout check");
+static_assert(sizeof(healthinfo_t) >= sizeof(void*) + sizeof(float) + sizeof(int) * 2, "healthinfo_t layout check");
 
 plugin_info_t  Plugin_info{};
 mutil_funcs_t* gpMetaUtilFuncs = nullptr;
@@ -21,6 +31,7 @@ namespace
 int                   g_errors           = 0;
 DLHANDLE              g_engineHandle     = nullptr;
 void*                 g_engineBase       = nullptr;
+DLHANDLE              g_serverHandle     = nullptr;
 void*                 g_dependencyHandle = nullptr;
 void*                 g_serverBase       = nullptr;
 int                   g_resolveCalls     = 0;
@@ -43,6 +54,7 @@ void                     Error(plid_t, const char*, ...) { ++g_errors; }
 void                     Alert(ALERT_TYPE, const char*, ...) {}
 DLHANDLE                 EngineHandle() { return g_engineHandle; }
 void*                    EngineBase() { return g_engineBase; }
+DLHANDLE                 ServerHandle() { return g_serverHandle; }
 void*                    ServerBase() { return g_serverBase; }
 meta_gamesymbol_status_t Resolve(void* base, const char* name, meta_gamesymbol_kind_t kind, void** address)
 {
@@ -103,6 +115,7 @@ int main(int argc, char** argv)
     utilities.pfnGetEngineHandle           = EngineHandle;
     utilities.pfnGetEngineBase             = EngineBase;
     utilities.pfnLoadPlugin                = Load;
+    utilities.pfnGetGameDllHandle          = ServerHandle;
     utilities.pfnGetGameDllBase            = ServerBase;
     utilities.pfnResolveGameSymbol         = Resolve;
     utilities.pfnGetGameSymbolStatusString = SymbolStatus;
@@ -115,7 +128,7 @@ int main(int argc, char** argv)
     Check(nullptr != asext, "load actual ASExt dependency");
     Check(ImportASExt(reinterpret_cast<void*>(asext)), "resolve every SDK-required ASExt API export");
     plugin_info_t* info = nullptr;
-    for (const char* version : {"", "5:16", "6:17", "5:17x"})
+    for (const char* version : {"", "5:16", "5:17", "6:18", "5:18x"})
         Check(FALSE == query(version, &info, &utilities), "reject incompatible interface");
     Check(TRUE == query(META_INTERFACE_VERSION, &info, &utilities), "accept compiled SDK interface");
     Check(info && 0 == std::strcmp(META_INTERFACE_VERSION, info->ifvers), "report SDK interface");
@@ -132,6 +145,8 @@ int main(int argc, char** argv)
     g_engineBase = reinterpret_cast<void*>(handle);
     Check(FALSE == attach(PT_STARTUP, &functions, &globals, &game), "reject missing server module");
     g_serverBase = reinterpret_cast<void*>(handle);
+
+#if INTPTR_MAX == INT32_MAX
     for (int missing = 0; missing < static_cast<int>(std::size(g_symbols)); ++missing)
     {
         g_missingSymbol  = missing;
@@ -148,6 +163,11 @@ int main(int argc, char** argv)
     g_dependencyHandle = reinterpret_cast<void*>(handle);
     g_resolveCalls     = 0;
     Check(FALSE == attach(PT_STARTUP, &functions, &globals, &game), "reject missing ASExt export");
+#else
+    const int errorsBefore = g_errors;
+    Check(FALSE == attach(PT_STARTUP, &functions, &globals, &game), "reject 64-bit host missing ISvenCoopEntityHooksExt");
+    Check(g_errors == errorsBefore + 1, "log missing ISvenCoopEntityHooksExt on 64-bit");
+#endif
 
     Check(functions.pfnGetEntityAPI2 && functions.pfnGetEntityAPI2_Post && functions.pfnGetEngineFunctions,
           "publish plugin function table");
@@ -157,9 +177,11 @@ int main(int argc, char** argv)
     Check(INTERFACE_VERSION == version, "report entity API version");
     Check(TRUE == functions.pfnGetEntityAPI2(&hooks, &version), "provide entity API table");
     Check(TRUE == functions.pfnGetEntityAPI2_Post(&hooks, &version), "provide post entity API table");
+    Check(nullptr != hooks.pfnAddToFullPack, "publish post AddToFullPack hook");
     version = 0;
     Check(FALSE == functions.pfnGetEngineFunctions(&engine, &version), "reject wrong engine API version");
     Check(ENGINE_INTERFACE_VERSION == version, "report engine API version");
+    Check(TRUE == functions.pfnGetEngineFunctions(&engine, &version), "provide engine API table");
     Check(g_errors >= 6, "log dependency and handshake failures");
     std::puts("Plugin ABI smoke passed (mock host; no game address hooks executed).");
     return 0;

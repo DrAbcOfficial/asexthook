@@ -199,6 +199,28 @@ static int Spawn_Post(edict_t* pent)
     SET_META_RESULT(MRES_HANDLED);
     return 1919810;
 }
+static int AddToFullPack_Post(struct entity_state_s* state, int entindex, edict_t* ent, edict_t* host, int hostflags, int player, unsigned char* pSet)
+{
+    (void)pSet;
+    if (META_RESULT_ORIG_RET(int) == 1)
+    {
+        if (ASEXT_CallHook && g_AngelHook.pPlayerAddToFullPack)
+        {
+            unsigned int uiFlags = 0;
+
+            (*ASEXT_CallHook)(g_AngelHook.pPlayerAddToFullPack, 0, state, entindex, ent, host, hostflags, player, &uiFlags);
+
+            if (uiFlags & 1u)
+            {
+                SET_META_RESULT(MRES_OVERRIDE);
+                return 0;
+            }
+        }
+    }
+
+    SET_META_RESULT(MRES_IGNORED);
+    return 1;
+}
 static DLL_FUNCTIONS gFunctionTable_Post = {
     GameInitPost, // pfnGameInit
     Spawn_Post,   // pfnSpawn
@@ -247,19 +269,19 @@ static DLL_FUNCTIONS gFunctionTable_Post = {
     NULL, // pfnPM_Init
     NULL, // pfnPM_FindTextureType
 
-    NULL, // pfnSetupVisibility
-    NULL, // pfnUpdateClientData
-    NULL, // pfnAddToFullPack
-    NULL, // pfnCreateBaseline
-    NULL, // pfnRegisterEncoders
-    NULL, // pfnGetWeaponData
-    NULL, // pfnCmdStart
-    NULL, // pfnCmdEnd
-    NULL, // pfnConnectionlessPacket
-    NULL, // pfnGetHullBounds
-    NULL, // pfnCreateInstancedBaselines
-    NULL, // pfnInconsistentFile
-    NULL, // pfnAllowLagCompensation
+    NULL,               // pfnSetupVisibility
+    NULL,               // pfnUpdateClientData
+    AddToFullPack_Post, // pfnAddToFullPack
+    NULL,               // pfnCreateBaseline
+    NULL,               // pfnRegisterEncoders
+    NULL,               // pfnGetWeaponData
+    NULL,               // pfnCmdStart
+    NULL,               // pfnCmdEnd
+    NULL,               // pfnConnectionlessPacket
+    NULL,               // pfnGetHullBounds
+    NULL,               // pfnCreateInstancedBaselines
+    NULL,               // pfnInconsistentFile
+    NULL,               // pfnAllowLagCompensation
 };
 C_DLLEXPORT int GetEntityAPI2_Post(DLL_FUNCTIONS* pFunctionTable,
                                    int*           interfaceVersion)

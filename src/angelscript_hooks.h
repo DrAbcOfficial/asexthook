@@ -2,7 +2,6 @@
 #include <angelscript.h>
 void RegisterAngelScriptMethods();
 void RegisterAngelScriptHooks();
-void CloseAngelScriptsItem();
 
 typedef struct damageinfo_s
 {
@@ -23,6 +22,7 @@ typedef struct healthinfo_s
 
 typedef struct angelhook_s
 {
+    void* pPlayerAddToFullPack   = nullptr;
     void* pPlayerUserInfoChanged = nullptr;
     void* pPlayerPostTakeDamage  = nullptr;
     void* pPlayerTakeHealth      = nullptr;
@@ -31,17 +31,14 @@ typedef struct angelhook_s
 
     void* pEntitySpawn = nullptr;
 
-    void* pMonsterSpawn          = nullptr;
-    void* pMonsterTraceAttack    = nullptr;
-    void* pMonsterPostTakeDamage = nullptr;
+    void* pMonsterSpawn       = nullptr;
+    void* pMonsterTraceAttack = nullptr;
 
     void* pBreakableTraceAttack = nullptr;
     void* pBreakableKilled      = nullptr;
     void* pBreakableTakeDamage  = nullptr;
 
     void* pGrappleCheckMonsterType = nullptr;
-
-    //void* pSendScoreInfo = nullptr;
 
     void* pEntityIRelationship = nullptr;
 } angelhook_t;
