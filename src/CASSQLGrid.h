@@ -14,10 +14,10 @@ public:
     static CASSQLGrid* Factory(size_t row, size_t column);
     void               Set(size_t row, size_t column, CASSQLItem* pItem);
     //Angel Scripts
-    CASSQLItem* Get(size_t row, size_t column);
-    CASSQLItem* opIndex(size_t row, size_t column);
-    size_t      Rows();
-    size_t      Columns();
+    CASSQLItem* Get(uint32_t row, uint32_t column);
+    CASSQLItem* opIndex(uint32_t row, uint32_t column);
+    uint32_t    Rows();
+    uint32_t    Columns();
 
     // GC methods
     virtual void EnumReferences(asIScriptEngine* engine) override;

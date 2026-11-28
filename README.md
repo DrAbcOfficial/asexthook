@@ -38,7 +38,8 @@ Used HTML Generator [Here](https://github.com/sven-coop/sven-coop.github.io)
 		* 3.6.10. [PlayerCallMedic](#PlayerCallMedic)
 		* 3.6.11. [PlayerCallGrenade](#PlayerCallGrenade)
 		* 3.6.12. [PlayerUserInfoChanged](#PlayerUserInfoChanged)
-		* 3.6.13. [GrappleGetMonsterType](#GrappleGetMonsterType)
+		* 3.6.13. [PlayerAddToFullPack](#PlayerAddToFullPack)
+		* 3.6.14. [GrappleGetMonsterType](#GrappleGetMonsterType)
 
 <!-- vscode-markdown-toc-config
 	numbering=true
@@ -53,20 +54,29 @@ Used HTML Generator [Here](https://github.com/sven-coop/sven-coop.github.io)
 1. Stop the Sven Co-op server and download a complete package from
    [Releases](https://github.com/hzqst/asexthook/releases), or a development
    artifact from [Actions](https://github.com/hzqst/asexthook/actions/workflows/build.yml).
-   Packages contain matching x86 builds of Metamod, ASExt and ASExtHook, including
-   ASExt and ASExtHook gamedata. Extract and merge `build/addons/` into `svencoop/addons/`.
+   Packages contain matching x86 or x64 builds of Metamod, ASExt and ASExtHook
+   (x86 packages also include ASExt and ASExtHook gamedata; x64 builds use native
+   `GoldSrcExt` interfaces instead of gamedata). Extract and merge `build/addons/`
+   into `svencoop/addons/`.
 2. Configure `svencoop/liblist.gam` to use
    `gamedll "addons/metamod/dlls/metamod.dll"` on Windows or
    `gamedll_linux "addons/metamod/dlls/metamod.so"` on Linux.
 3. Merge the lines for your platform from `addons/metamod/plugins.ini.example`
    into the existing `addons/metamod/plugins.ini`, loading ASExt before ASExtHook.
    Preserve existing plugin entries and server configuration.
-4. SQLite uses the game's existing x86 runtime: `svencoop/sqlite3.dll` on Windows
-   or `svencoop/dlls/libsqlite3.so` on Linux, relative to the server working
-   directory. No separate SQLite library is bundled.
+4. SQLite is loaded dynamically at runtime:
+   - x86 uses the game's existing runtime: `svencoop/sqlite3.dll` on Windows or
+     `svencoop/dlls/libsqlite3.so` on Linux, relative to the server working directory.
+   - x64 probes `svencoop/sqlite3_x64.dll`, `svencoop/sqlite3.dll`, `sqlite3_x64.dll`,
+     `sqlite3.dll` on Windows (and `svencoop/dlls/libsqlite3_x64.so`,
+     `svencoop/dlls/libsqlite3.so`, `libsqlite3_x64.so`, `libsqlite3.so.0`,
+     `libsqlite3.so` on Linux). If no compatible 64-bit SQLite runtime is present,
+     ASExtHook still loads normally and `CSQLite` reports unavailable.
+   No separate SQLite library is bundled.
 5. Start the server and check `meta list` and the Metamod log for successful
-   ASExt/ASExtHook initialization. Compatible ASExt/ASExtHook gamedata and game binaries are
-   required. Restart the server when replacing native libraries.
+   ASExt/ASExtHook initialization. Compatible ASExt/ASExtHook gamedata (x86) or
+   `GoldSrcExt` interfaces (x64) and game binaries are required. Restart the server
+   when replacing native libraries.
 
 The `examples/` files are reference snippets, not automatically enabled plugins.
 API HTML documentation is included under `docs/`.
@@ -76,9 +86,9 @@ API HTML documentation is included under `docs/`.
 ##  2. <a name='Build'></a>Build
 
 Requirements: Git, CMake 3.21+, Python 3.8+ (3.12 for repository tests), internet
-access for the first dependency/gamedata download, and a 32-bit toolchain.
+access for the first dependency/gamedata download, and a 32-bit or 64-bit toolchain.
 Windows requires Visual Studio 2022 with Desktop development with C++.
-Linux requires GCC/G++ multilib (`gcc-multilib g++-multilib` on Ubuntu).
+Linux requires GCC/G++ (plus `gcc-multilib g++-multilib` on Ubuntu for x86 builds).
 
 ```sh
 git clone --recursive https://github.com/hzqst/asexthook.git
@@ -89,42 +99,66 @@ git submodule update --init --recursive
 Windows (PowerShell or a developer command prompt):
 
 ```sh
+# x86 (32-bit)
 cmake -S . -B build/x86/Release -A Win32
 cmake --build build/x86/Release --config Release --parallel 4
 ctest --test-dir build/x86/Release -C Release --output-on-failure
 cmake --install build/x86/Release --config Release
-python scripts/package.py --config Release --platform windows
+python scripts/package.py --config Release --platform windows --arch x86
+
+# x64 (64-bit)
+cmake -S . -B build/x64/Release -A x64
+cmake --build build/x64/Release --config Release --parallel 4
+ctest --test-dir build/x64/Release -C Release --output-on-failure
+cmake --install build/x64/Release --config Release
+python scripts/package.py --config Release --platform windows --arch x64
 ```
 
 Linux:
 
 ```sh
+# x86 (32-bit)
 cmake -S . -B build/x86/Release -DCMAKE_BUILD_TYPE=Release
 cmake --build build/x86/Release --parallel 4
 ctest --test-dir build/x86/Release --output-on-failure
 cmake --install build/x86/Release
-python3 scripts/package.py --config Release --platform linux
+python3 scripts/package.py --config Release --platform linux --arch x86
+
+# x64 (64-bit)
+cmake -S . -B build/x64/Release -DCMAKE_BUILD_TYPE=Release -DMMFG_TARGET_ARCH=x64
+cmake --build build/x64/Release --parallel 4
+ctest --test-dir build/x64/Release --output-on-failure
+cmake --install build/x64/Release
+python3 scripts/package.py --config Release --platform linux --arch x64
 ```
 
 For Debug, replace every `Release` with `Debug`. Use a separate build tree for
-each configuration and platform. The default installation is `install/x86/<Config>`;
-an explicit `CMAKE_INSTALL_PREFIX` or `cmake --install --prefix` overrides it.
+each configuration, platform, and architecture. The default installation is
+`install/<arch>/<Config>`; an explicit `CMAKE_INSTALL_PREFIX` or
+`cmake --install --prefix` overrides it.
 The packaging script uses the default prefix and writes to `build/packages/`.
 Pass `--prefix` and `--build-dir` to the packaging script when using custom trees
 (for example, separate Windows and WSL builds in the same checkout).
 Visual Studio solutions are generated by CMake inside the build tree.
 
-Metamod and ASExt build from the pinned submodules. Public SDK targets supply
+Metamod and ASExt build from the pinned submodules (Metamod 5:18). Public SDK targets supply
 Metamod/HLSDK and the customized AngelScript headers. Transitive dependencies use
-recursive submodules or pinned FetchContent revisions. Upstream `*_SOURCE_PATH`
-variables can select local dependency clones. ASExt and ASExtHook download, validate
+recursive submodules or pinned FetchContent revisions (`HLND2T/GoldSrcExt` provides the
+64-bit native server hook contract). Upstream `*_SOURCE_PATH`
+variables can select local dependency clones. On x86, ASExt and ASExtHook download, validate
 and install their own gamedata; `MMFG_SYNC_GAMEDATA=OFF` requires previously populated
-build trees, and packaging validates both catalogs against their consumer manifests.
+build trees, and x86 packaging validates both catalogs against their consumer manifests.
 
-### Private game symbols
+### Private game symbols and native extension hooks
 
-ASExtHook resolves all 11 server hook targets through Metamod's gamedata API,
-following the FallGuys consumer manifest workflow. The build selects Windows/Linux
+On x64 (and on x86 servers that expose `GoldSrcExt`), ASExtHook registers its 11 server
+hooks through the native `CreateInterface` contract `ISvenCoopEntityHooksExt`
+(`SvenCoopServerExt_EntityHooks_001`) provided by `SvenCoopSDK`, without requiring byte
+signatures, inline binary patching, or gamedata.
+
+On legacy 32-bit Sven Co-op servers without `ISvenCoopEntityHooksExt`, ASExtHook falls back
+to resolving all 11 server hook targets through Metamod's gamedata API,
+following the FallGuys consumer manifest workflow. The x86 build selects Windows/Linux
 records for `svencoop-8948` and `svencoop-10257` using
 [`scripts/manifests/asexthook.json`](scripts/manifests/asexthook.json), and installs
 the catalog to `addons/metamod/gamedata/asexthook/`.
@@ -133,10 +167,10 @@ As of 2026-10-23, all 11 consumer aliases are published for both versions on
 Windows/Linux. [GoldSrc_VibeSignatures PR #396](https://github.com/HLND2T/GoldSrc_VibeSignatures/pull/396)
 provides the records requested in [TODO #395](https://github.com/HLND2T/GoldSrc_VibeSignatures/issues/395).
 [Upstream implementation and ABI evidence](https://github.com/HLND2T/GoldSrc_VibeSignatures/blob/main/memory/locators/ASExtHook%20server%20functions.md)
-documents the inherited targets and platform calling conventions. Normal builds
-download the catalogs and validate coverage. The plugin refuses to attach without
-a complete, matching catalog; there is no byte signature or entity-vtable lookup
-fallback.
+documents the inherited targets and platform calling conventions. Normal x86 builds
+download the catalogs and validate coverage. On x86 without `ISvenCoopEntityHooksExt`,
+the plugin refuses to attach without a complete, matching catalog; there is no byte
+signature or entity-vtable lookup fallback.
 
 | Published alias | Previous address source |
 | --- | --- |
@@ -152,8 +186,8 @@ fallback.
 | `PlayerTakeHealth` | `player` → `TakeHealth` |
 | `IRelationship` | `player` → `IRelationship` |
 
-`SendScoreInfo` is commented out and `BaseMonsterTakeDamage` has no installation
-call; neither is a required target. ASExt's existing private-symbol manifest is
+The obsolete `SendScoreInfo` and `BaseMonsterTakeDamage` (`MonsterPostTakeDamage`) hooks
+have been retired and removed. ASExt's existing private-symbol manifest is
 maintained in its submodule. SQLite and ASExt API imports use public exports.
 
 Runtime verification on 2026-10-23 used Windows x86 Debug, Sven Co-op 5.26 / engine
@@ -428,7 +462,21 @@ MapScript | Plugin
 
 ---
 
-####  3.6.15. <a name='GrappleGetMonsterType'></a>GrappleGetMonsterType
+####  3.6.13. <a name='PlayerAddToFullPack'></a>PlayerAddToFullPack
+
+```
+Hooks::Player const uint32 PlayerAddToFullPack (entity_state_t@ state, int e, edict_t@ ent, edict_t@ host, int hostflags, int player, uint& out uiFlags)
+```
+
+Post call after `AddToFullPack` (migrated from FallGuys; also registers `entity_state_t` if not already registered).
+
+StopMode: CALL_ALL
+
+MapScript | Plugin
+
+---
+
+####  3.6.14. <a name='GrappleGetMonsterType'></a>GrappleGetMonsterType
 
 ```
 Hooks::Weapon const uint32 GrappleGetMonsterType (CBaseEntity@ pThis, CBaseEntity@ pEntity, uint& out flag)
@@ -444,22 +492,6 @@ out return value:
 |1|pull monster to player|
 |2|pull player to monster|
 |other|use default|
-
-StopMode: CALL_ALL
-
-MapScript | Plugin
-
----
-
-####  3.6.16. <a name='SendScoreInfo'></a>SendScoreInfo
-
-```
-Hooks::Player const uint32 SendScoreInfo (CBasePlayer@ pPlayer, edict_t@ pTarget, int iTeamID, string szTeamName, uint& out flag)
-```
-
-Pre call before sending hud info to edict
-
-will block original call if out value not 0.
 
 StopMode: CALL_ALL
 

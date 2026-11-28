@@ -7,19 +7,32 @@
 #include <meta_api.h>
 #include "CASBinaryStringBuilder.h"
 
+namespace
+{
+asIScriptEngine* GetScriptEngine()
+{
+    if (ASEXT_GetScriptEngine)
+    {
+        if (auto* engine = ASEXT_GetScriptEngine())
+            return engine;
+    }
+    auto* manager = ASEXT_GetServerManager ? ASEXT_GetServerManager() : nullptr;
+    return manager ? manager->scriptEngine : nullptr;
+}
+} // namespace
+
 CBinaryStringBuilder::CBinaryStringBuilder()
 {
     refCount                = 1;
-    asIScriptEngine* engine = ASEXT_GetServerManager()->scriptEngine;
+    asIScriptEngine* engine = GetScriptEngine();
     m_pStrInfo              = engine->GetTypeInfoByDecl("string");
     m_pVectorInfo           = engine->GetTypeInfoByDecl("Vector");
 }
 CBinaryStringBuilder* CBinaryStringBuilder::Factory()
 {
-    CBinaryStringBuilder* obj     = new CBinaryStringBuilder();
-    CASServerManager*     manager = ASEXT_GetServerManager();
-    asIScriptEngine*      engine  = manager->scriptEngine;
-    asITypeInfo*          type    = engine->GetTypeInfoByName("CBinaryStringBuilder");
+    CBinaryStringBuilder* obj    = new CBinaryStringBuilder();
+    asIScriptEngine*      engine = GetScriptEngine();
+    asITypeInfo*          type   = engine->GetTypeInfoByName("CBinaryStringBuilder");
     engine->NotifyGarbageCollectorOfNewObject(obj, type);
     return obj;
 }
@@ -27,9 +40,8 @@ CBinaryStringBuilder* CBinaryStringBuilder::ParamFactory(CString* str)
 {
     CBinaryStringBuilder* obj = new CBinaryStringBuilder();
     obj->Set(str);
-    CASServerManager* manager = ASEXT_GetServerManager();
-    asIScriptEngine*  engine  = manager->scriptEngine;
-    asITypeInfo*      type    = engine->GetTypeInfoByName("CBinaryStringBuilder");
+    asIScriptEngine* engine = GetScriptEngine();
+    asITypeInfo*     type   = engine->GetTypeInfoByName("CBinaryStringBuilder");
     engine->NotifyGarbageCollectorOfNewObject(obj, type);
     return obj;
 }
@@ -58,8 +70,7 @@ void CBinaryStringBuilder::ReleaseReferences(asIScriptEngine* engine)
 
 void CBinaryStringBuilder::Get(CString* szOutBuffer)
 {
-    asIScriptEngine* engine = ASEXT_GetServerManager()->scriptEngine;
-    char*            temp   = new char[m_szBuffer.size() + 1];
+    char* temp = new char[m_szBuffer.size() + 1];
     std::copy(m_szBuffer.begin(), m_szBuffer.end(), temp);
     szOutBuffer->assign(temp, m_szBuffer.size());
     delete[] temp;
@@ -73,16 +84,16 @@ void CBinaryStringBuilder::Set(CString* buffer)
     }
     m_iReadPointer = 0;
 }
-size_t CBinaryStringBuilder::GetReadPointer()
+uint32_t CBinaryStringBuilder::GetReadPointer()
 {
-    return m_iReadPointer;
+    return static_cast<uint32_t>(m_iReadPointer);
 }
-void CBinaryStringBuilder::SetReadPointer(size_t pointer)
+void CBinaryStringBuilder::SetReadPointer(uint32_t pointer)
 {
 #ifdef _WIN32
 #    undef min
 #endif // _WIN32
-    m_iReadPointer = std::min(m_szBuffer.size(), pointer);
+    m_iReadPointer = std::min(m_szBuffer.size(), static_cast<size_t>(pointer));
 }
 template <typename T>
 void WriteBuffer(CBinaryStringBuilder* pThis, T value)

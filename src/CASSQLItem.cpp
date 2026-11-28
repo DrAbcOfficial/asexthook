@@ -1,12 +1,25 @@
 #include "CASBinaryStringBuilder.h"
 #include "CASSQLItem.h"
 
+namespace
+{
+asIScriptEngine* GetScriptEngine()
+{
+    if (ASEXT_GetScriptEngine)
+    {
+        if (auto* engine = ASEXT_GetScriptEngine())
+            return engine;
+    }
+    auto* manager = ASEXT_GetServerManager ? ASEXT_GetServerManager() : nullptr;
+    return manager ? manager->scriptEngine : nullptr;
+}
+} // namespace
+
 CASSQLItem::CASSQLItem()
 {
-    CASServerManager* manager = ASEXT_GetServerManager();
-    asIScriptEngine*  engine  = manager->scriptEngine;
-    m_pBlobInfo               = engine->GetTypeInfoByDecl("CBinaryStringBuilder");
-    m_bIsNull                 = true;
+    asIScriptEngine* engine = GetScriptEngine();
+    m_pBlobInfo             = engine->GetTypeInfoByDecl("CBinaryStringBuilder");
+    m_bIsNull               = true;
 }
 
 CASSQLItem::~CASSQLItem()
@@ -16,10 +29,9 @@ CASSQLItem::~CASSQLItem()
 
 CASSQLItem* CASSQLItem::Factory()
 {
-    CASSQLItem*       obj     = new CASSQLItem();
-    CASServerManager* manager = ASEXT_GetServerManager();
-    asIScriptEngine*  engine  = manager->scriptEngine;
-    asITypeInfo*      type    = engine->GetTypeInfoByName("CSQLItem");
+    CASSQLItem*      obj    = new CASSQLItem();
+    asIScriptEngine* engine = GetScriptEngine();
+    asITypeInfo*     type   = engine->GetTypeInfoByName("CSQLItem");
     engine->NotifyGarbageCollectorOfNewObject(obj, type);
     return obj;
 }
@@ -62,8 +74,7 @@ uint64 CASSQLItem::GetUInt64()
 
 uint32 CASSQLItem::GetUInt()
 {
-    //ILP32 so... yeah, thats fine
-    return m_bIsNull ? 0 : std::strtoul(m_szData.c_str(), nullptr, 10);
+    return m_bIsNull ? 0u : static_cast<uint32>(std::strtoul(m_szData.c_str(), nullptr, 10));
 }
 
 double CASSQLItem::GetReal()
@@ -75,9 +86,8 @@ CBinaryStringBuilder* CASSQLItem::GetBlob()
 {
     if (m_bIsNull)
         return nullptr;
-    CASServerManager*     manager = ASEXT_GetServerManager();
-    asIScriptEngine*      engine  = manager->scriptEngine;
-    CBinaryStringBuilder* pBlob   = static_cast<CBinaryStringBuilder*>(engine->CreateScriptObject(m_pBlobInfo));
+    asIScriptEngine*      engine = GetScriptEngine();
+    CBinaryStringBuilder* pBlob  = static_cast<CBinaryStringBuilder*>(engine->CreateScriptObject(m_pBlobInfo));
     pBlob->WriteData(m_szData.c_str(), m_szData.size());
     return pBlob;
 }

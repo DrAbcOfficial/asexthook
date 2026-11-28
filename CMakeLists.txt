@@ -18,8 +18,35 @@ if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
 endif()
 include("${METAMOD_SOURCE_PATH}/cmake/Build.cmake")
 mmfg_configure_install_layout()
+include(cmake/GoldSrcExt.cmake)
 add_subdirectory(metamod)
 add_subdirectory(asext)
+
+set(ASEXTHOOK_BRIDGE_SOURCES
+    src/bridge/asexthook_bridge.h
+    src/bridge/asexthook_bridge.cpp
+)
+if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+    list(APPEND ASEXTHOOK_BRIDGE_SOURCES src/bridge/asexthook_bridge_legacy.cpp)
+endif()
+add_library(asexthook_hook_bridge STATIC ${ASEXTHOOK_BRIDGE_SOURCES})
+set_target_properties(asexthook_hook_bridge PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_features(asexthook_hook_bridge PRIVATE cxx_std_20)
+target_include_directories(asexthook_hook_bridge PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+if(MSVC)
+    target_compile_definitions(asexthook_hook_bridge PRIVATE WIN32 _WINDOWS _USRDLL _CRT_SECURE_NO_WARNINGS
+        $<$<CONFIG:Debug>:_DEBUG> $<$<NOT:$<CONFIG:Debug>>:NDEBUG>)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_definitions(asexthook_hook_bridge PRIVATE PLATFORM_POSIX LINUX _LINUX
+        $<$<CONFIG:Debug>:_DEBUG> $<$<NOT:$<CONFIG:Debug>>:NDEBUG>)
+    if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+        target_compile_options(asexthook_hook_bridge PRIVATE -m64 -fno-exceptions -fno-rtti -fvisibility=hidden)
+    else()
+        target_compile_options(asexthook_hook_bridge PRIVATE -m32 -fno-exceptions -fno-rtti -fvisibility=hidden)
+    endif()
+endif()
+target_link_libraries(asexthook_hook_bridge PUBLIC GoldSrcExt::Headers PRIVATE ASExt::SDK)
+mmfg_assign_source_groups(asexthook_hook_bridge)
 
 add_library(asexthook SHARED
     src/angelscript.cpp
@@ -47,17 +74,21 @@ add_library(asexthook SHARED
     src/sdk_util.cpp
     src/signatures.h
     src/utility.h
-    src/vftable.cpp
-    src/vftable.h
 )
 mmfg_configure_target(asexthook)
 target_compile_features(asexthook PRIVATE cxx_std_20)
-target_link_libraries(asexthook PRIVATE ASExt::SDK)
+target_link_libraries(asexthook PRIVATE ASExt::SDK asexthook_hook_bridge)
 if(WIN32)
     target_sources(asexthook PRIVATE src/dllmain.cpp)
-    target_link_options(asexthook PRIVATE "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/src/asexthook.def")
+    if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+        target_link_options(asexthook PRIVATE "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/src/asexthook.def")
+    else()
+        target_link_options(asexthook PRIVATE "/EXPORT:GiveFnptrsToDll")
+    endif()
 endif()
-mmfg_add_gamedata(asexthook scripts/manifests/asexthook.json)
+if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+    mmfg_add_gamedata(asexthook scripts/manifests/asexthook.json)
+endif()
 mmfg_assign_source_groups(asexthook)
 install(FILES assets/plugins.ini.example DESTINATION addons/metamod)
 install(DIRECTORY examples/ DESTINATION examples)
@@ -73,7 +104,8 @@ if(ASEXTHOOK_BUILD_TESTS)
     enable_testing()
     add_executable(plugin-smoke tests/plugin_smoke.cpp)
     target_compile_features(plugin-smoke PRIVATE cxx_std_17)
-    target_link_libraries(plugin-smoke PRIVATE ASExt::SDK ${CMAKE_DL_LIBS})
+    target_include_directories(plugin-smoke PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(plugin-smoke PRIVATE ASExt::SDK GoldSrcExt::Headers ${CMAKE_DL_LIBS})
     if(NOT WIN32)
         target_compile_definitions(plugin-smoke PRIVATE PLATFORM_POSIX LINUX _LINUX)
     endif()

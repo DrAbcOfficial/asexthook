@@ -1,5 +1,4 @@
 #include <map>
-#include <vector>
 #include <string>
 
 #include <extdll.h>
@@ -7,15 +6,14 @@
 
 #include "asext_api.h"
 #include "angelscript_hooks.h"
-#include "vftable.h"
-#include "signatures.h"
+#include "bridge/asexthook_bridge.h"
 #include "extern_hook.h"
-
 #include "utility.h"
 
 #pragma region GMR
 std::map<std::string, std::string> g_dicGMRmap;
-void                               LoadGMRFromCFG()
+
+void LoadGMRFromCFG()
 {
     g_dicGMRmap.clear();
     char        mappath[MAX_PATH];
@@ -34,7 +32,7 @@ void                               LoadGMRFromCFG()
         if (!strncmp(next_line, "globalmodellist", 15))
         {
             next_line += 15;
-            while (isspace(*next_line) || *next_line == '\"')
+            while (isspace(static_cast<unsigned char>(*next_line)) || *next_line == '\"')
             {
                 next_line++;
             }
@@ -44,7 +42,7 @@ void                               LoadGMRFromCFG()
                 return;
             }
             char* end = next_line + strlen(next_line) - 1;
-            while (end > next_line && (isspace(*end) || *end == '\"'))
+            while (end > next_line && (isspace(static_cast<unsigned char>(*end)) || *end == '\"'))
             {
                 end--;
             }
@@ -56,8 +54,8 @@ void                               LoadGMRFromCFG()
     }
     g_engfuncs.pfnFreeFile(membuf);
 
-    //read gmr
-    if (gmrpath.size() == 0)
+    // read gmr
+    if (gmrpath.empty())
         return;
     gmrpath      = "models/" + std::string(mapname) + "/" + gmrpath;
     byte* gmrbuf = g_engfuncs.pfnLoadFileForMe(const_cast<char*>(gmrpath.c_str()), &filesize);
@@ -88,219 +86,283 @@ void                               LoadGMRFromCFG()
         }
         else
         {
-            while (*next_line != '\0' && !isspace(*next_line))
+            while (*next_line != '\0' && !isspace(static_cast<unsigned char>(*next_line)))
             {
                 key += *next_line;
                 next_line++;
             }
         }
-        while (isspace(*next_line) || *next_line == '\"')
+        while (isspace(static_cast<unsigned char>(*next_line)) || *next_line == '\"')
         {
             next_line++;
         }
         char* end = next_line + strlen(next_line) - 1;
-        while (end > next_line && (isspace(*end) || *end == '\"'))
+        while (end > next_line && (isspace(static_cast<unsigned char>(*end)) || *end == '\"'))
         {
             end--;
         }
         *(end + 1) = '\0';
         value      = next_line;
-        if (key.size() > 0 && value.size() > 0)
+        if (!key.empty() && !value.empty())
             g_dicGMRmap.insert(std::make_pair(key, value));
         next_line = strtok(nullptr, delim);
     }
     g_engfuncs.pfnFreeFile(gmrbuf);
 }
-
 #pragma endregion
 
-typedef struct hookitem_s
+namespace
 {
-    hook_t* pHook;
-    void*   pfnCall;
-    void*   pfnOriginalCall;
-} hookitem_t;
-struct
-{
-    hookitem_t BaseMonsterTraceAttack;
-    hookitem_t BaseMonsterTakeDamage;
 
-    hookitem_t ApacheTraceAttack;
-    hookitem_t OspreyTraceAttack;
-    hookitem_t TurretTraceAttack;
-    hookitem_t BreakableTraceAttack;
+using goldsrcext::HookHandle;
+using goldsrcext::IHookChain;
+using goldsrcext::kInvalidHookHandle;
+using goldsrcext::svencoop::EntityTraceAttackKind;
 
-    hookitem_t PlayerPostTakeDamage;
-    hookitem_t PlayerTakeHealth;
+asexthook_bridge::EntityHooksSession g_entityHooksSession;
 
-    hookitem_t BreakableKilled;
-    hookitem_t BreakableTakeDamage;
+HookHandle g_hTraceAttack         = kInvalidHookHandle;
+HookHandle g_hBreakableTakeDamage = kInvalidHookHandle;
+HookHandle g_hBreakableKilled     = kInvalidHookHandle;
+HookHandle g_hPlayerTakeDamage    = kInvalidHookHandle;
+HookHandle g_hPlayerTakeHealth    = kInvalidHookHandle;
+HookHandle g_hEntityRelationship  = kInvalidHookHandle;
+HookHandle g_hGrappleMonsterType  = kInvalidHookHandle;
 
-    hookitem_t IRelationship;
-} gHookItems;
-static std::vector<hook_t*> gHooks;
-
-#pragma region New Functions
-#define CALL_ANGELSCRIPT(pfn, ...) \
-    if (ASEXT_CallHook) { (*ASEXT_CallHook)(g_AngelHook.pfn, 0, __VA_ARGS__); }
-#define CALL_ORIGIN(item, type, ...)  ((decltype(vtable_base_t::type))item.pfnOriginalCall)(pThis, SC_SERVER_PASS_DUMMYARG __VA_ARGS__)
-#define CALL_ORIGIN_NOARG(item, type) ((decltype(vtable_base_t::type))item.pfnOriginalCall)(pThis, SC_SERVER_PASS_DUMMYARG_NOCOMMA)
-static int SC_SERVER_DECL BaseMonsterTakeDamage(CBaseEntity* pThis, SC_SERVER_DUMMYARG entvars_t* pevInflictor, entvars_t* pevAttacker, float flDamage, int bitsDamageType)
-{
-    int          ret = CALL_ORIGIN(gHookItems.BaseMonsterTakeDamage, TakeDamage, pevInflictor, pevAttacker, flDamage, bitsDamageType);
-    damageinfo_t dmg = {
-        pThis,
-        GetEntVarsVTable(pevInflictor),
-        GetEntVarsVTable(pevAttacker),
-        flDamage,
-        bitsDamageType};
-    CALL_ANGELSCRIPT(pMonsterPostTakeDamage, &dmg)
-    return ret;
-}
-static void SC_SERVER_DECL BaseMonsterTraceAttack(CBaseMonster* pThis, SC_SERVER_DUMMYARG entvars_t* pevAttacker, float flDamage, vec3_t vecDir, TraceResult* ptr, int bitsDamageType)
-{
-    edict_t* ent = PrivateToEdict(pThis);
-    if (ent)
-    {
-        entvars_t* var = &ent->v;
-        if (var->flags & FL_MONSTER)
-            CALL_ANGELSCRIPT(pMonsterTraceAttack, pThis, pevAttacker, flDamage, &vecDir, ptr, bitsDamageType);
+#define CALL_ANGELSCRIPT(pfn, ...)                          \
+    if (ASEXT_CallHook && g_AngelHook.pfn)                  \
+    {                                                       \
+        (*ASEXT_CallHook)(g_AngelHook.pfn, 0, __VA_ARGS__); \
     }
-    CALL_ORIGIN(gHookItems.BaseMonsterTraceAttack, TraceAttack, pevAttacker, flDamage, vecDir, ptr, bitsDamageType);
-}
-static void SC_SERVER_DECL ApacheTraceAttack(CBaseMonster* pThis, SC_SERVER_DUMMYARG entvars_t* pevAttacker, float flDamage, vec3_t vecDir, TraceResult* ptr, int bitsDamageType)
+
+void OnTraceAttack(
+    IHookChain<void, EntityTraceAttackKind, void*, edict_s*, entvars_s*, float, const float*, void*, int>* chain,
+    void* /*userData*/,
+    EntityTraceAttackKind kind,
+    void*                 entity,
+    edict_s*              entityEdict,
+    entvars_s*            pevAttacker,
+    float                 flDamage,
+    const float*          vecDir,
+    void*                 traceResult,
+    int                   bitsDamageType) noexcept
 {
-    CALL_ANGELSCRIPT(pMonsterTraceAttack, pThis, pevAttacker, flDamage, &vecDir, ptr, bitsDamageType);
-    CALL_ORIGIN(gHookItems.ApacheTraceAttack, TraceAttack, pevAttacker, flDamage, vecDir, ptr, bitsDamageType);
+    vec3_t dir(
+        vecDir ? vecDir[0] : 0.0f,
+        vecDir ? vecDir[1] : 0.0f,
+        vecDir ? vecDir[2] : 0.0f);
+
+    switch (kind)
+    {
+        case EntityTraceAttackKind::kBaseMonster:
+            if (entityEdict && (entityEdict->v.flags & FL_MONSTER))
+            {
+                CALL_ANGELSCRIPT(pMonsterTraceAttack, entity, pevAttacker, flDamage, &dir, traceResult, bitsDamageType);
+            }
+            break;
+        case EntityTraceAttackKind::kApache:
+        case EntityTraceAttackKind::kOsprey:
+        case EntityTraceAttackKind::kTurret:
+            CALL_ANGELSCRIPT(pMonsterTraceAttack, entity, pevAttacker, flDamage, &dir, traceResult, bitsDamageType);
+            break;
+        case EntityTraceAttackKind::kBreakable:
+            CALL_ANGELSCRIPT(pBreakableTraceAttack, entity, pevAttacker, flDamage, &dir, traceResult, bitsDamageType);
+            break;
+    }
+
+    const float forwardedDir[3] = {dir.x, dir.y, dir.z};
+    chain->CallNext(kind, entity, entityEdict, pevAttacker, flDamage, forwardedDir, traceResult, bitsDamageType);
 }
-static void SC_SERVER_DECL OspreyTraceAttack(CBaseMonster* pThis, SC_SERVER_DUMMYARG entvars_t* pevAttacker, float flDamage, vec3_t vecDir, TraceResult* ptr, int bitsDamageType)
-{
-    CALL_ANGELSCRIPT(pMonsterTraceAttack, pThis, pevAttacker, flDamage, &vecDir, ptr, bitsDamageType);
-    CALL_ORIGIN(gHookItems.OspreyTraceAttack, TraceAttack, pevAttacker, flDamage, vecDir, ptr, bitsDamageType);
-}
-static void SC_SERVER_DECL TurretTraceAttack(CBaseMonster* pThis, SC_SERVER_DUMMYARG entvars_t* pevAttacker, float flDamage, vec3_t vecDir, TraceResult* ptr, int bitsDamageType)
-{
-    CALL_ANGELSCRIPT(pMonsterTraceAttack, pThis, pevAttacker, flDamage, &vecDir, ptr, bitsDamageType);
-    CALL_ORIGIN(gHookItems.TurretTraceAttack, TraceAttack, pevAttacker, flDamage, vecDir, ptr, bitsDamageType);
-}
-static void SC_SERVER_DECL BreakableTraceAttack(CBaseEntity* pThis, SC_SERVER_DUMMYARG entvars_t* pevAttacker, float flDamage, vec3_t vecDir, TraceResult* ptr, int bitsDamageType)
-{
-    CALL_ANGELSCRIPT(pBreakableTraceAttack, pThis, pevAttacker, flDamage, &vecDir, ptr, bitsDamageType);
-    CALL_ORIGIN(gHookItems.BreakableTraceAttack, TraceAttack, pevAttacker, flDamage, vecDir, ptr, bitsDamageType);
-}
-static void SC_SERVER_DECL BreakableKilled(CBaseEntity* pThis, SC_SERVER_DUMMYARG entvars_t* pevAttacker, int iGib)
-{
-    CALL_ANGELSCRIPT(pBreakableKilled, pThis, pevAttacker, iGib);
-    CALL_ORIGIN(gHookItems.BreakableKilled, Killed, pevAttacker, iGib);
-}
-static int SC_SERVER_DECL BreakableTakeDamage(CBaseEntity* pThis, SC_SERVER_DUMMYARG entvars_t* pevInflictor, entvars_t* pevAttacker, float flDamage, int bitsDamageType)
+
+int OnBreakableTakeDamage(
+    IHookChain<int, void*, entvars_s*, entvars_s*, float, int>* chain,
+    void* /*userData*/,
+    void*      entity,
+    entvars_s* pevInflictor,
+    entvars_s* pevAttacker,
+    float      flDamage,
+    int        bitsDamageType) noexcept
 {
     damageinfo_t dmg = {
-        pThis,
+        entity,
         GetEntVarsVTable(pevInflictor),
         GetEntVarsVTable(pevAttacker),
         flDamage,
         bitsDamageType};
-    CALL_ANGELSCRIPT(pBreakableTakeDamage, &dmg)
-    return CALL_ORIGIN(gHookItems.BreakableTakeDamage, TakeDamage, pevInflictor, pevAttacker, dmg.flDamage, dmg.bitsDamageType);
+    CALL_ANGELSCRIPT(pBreakableTakeDamage, &dmg);
+    return chain->CallNext(entity, pevInflictor, pevAttacker, dmg.flDamage, dmg.bitsDamageType);
 }
-static int SC_SERVER_DECL PlayerPostTakeDamage(CBasePlayer* pThis, SC_SERVER_DUMMYARG entvars_t* pevInflictor, entvars_t* pevAttacker, float flDamage, int bitsDamageType)
+
+void OnBreakableKilled(
+    IHookChain<void, void*, entvars_s*, int>* chain,
+    void* /*userData*/,
+    void*      entity,
+    entvars_s* pevAttacker,
+    int        iGib) noexcept
+{
+    CALL_ANGELSCRIPT(pBreakableKilled, entity, pevAttacker, iGib);
+    chain->CallNext(entity, pevAttacker, iGib);
+}
+
+int OnPlayerTakeDamage(
+    IHookChain<int, void*, entvars_s*, entvars_s*, float, int>* chain,
+    void* /*userData*/,
+    void*      player,
+    entvars_s* pevInflictor,
+    entvars_s* pevAttacker,
+    float      flDamage,
+    int        bitsDamageType) noexcept
 {
     damageinfo_t dmg = {
-        pThis,
+        player,
         GetEntVarsVTable(pevInflictor),
         GetEntVarsVTable(pevAttacker),
         flDamage,
         bitsDamageType};
-    int result = CALL_ORIGIN(gHookItems.PlayerPostTakeDamage, TakeDamage, pevInflictor, pevAttacker, dmg.flDamage, dmg.bitsDamageType);
+    const int result = chain->CallNext(player, pevInflictor, pevAttacker, dmg.flDamage, dmg.bitsDamageType);
     CALL_ANGELSCRIPT(pPlayerPostTakeDamage, &dmg);
     return result;
 }
-static int SC_SERVER_DECL PlayerTakeHealth(CBasePlayer* pThis, SC_SERVER_DUMMYARG float flDamage, int bitsDamageType, int cap)
+
+bool OnPlayerTakeHealth(
+    IHookChain<bool, void*, float, int, int>* chain,
+    void* /*userData*/,
+    void* player,
+    float flHealth,
+    int   bitsDamageType,
+    int   healthCap) noexcept
 {
-    healthinfo_t dmg = {
-        pThis,
-        flDamage,
+    healthinfo_t info = {
+        player,
+        flHealth,
         bitsDamageType,
-        cap};
-    CALL_ANGELSCRIPT(pPlayerTakeHealth, &dmg);
-    return CALL_ORIGIN(gHookItems.PlayerTakeHealth, TakeHealth, dmg.flHealth, dmg.bitsDamageType, dmg.health_cap);
+        healthCap};
+    CALL_ANGELSCRIPT(pPlayerTakeHealth, &info);
+    return chain->CallNext(player, info.flHealth, info.bitsDamageType, info.health_cap);
 }
-static int SC_SERVER_DECL IRelationship(CBasePlayer* pThis, SC_SERVER_DUMMYARG CBaseEntity* pOther, bool param_2)
+
+int OnEntityRelationship(
+    IHookChain<int, void*, void*, bool>* chain,
+    void* /*userData*/,
+    void* entity,
+    void* other,
+    bool  ignoreNoTarget) noexcept
 {
     int iNewReturn = 114514;
-    CALL_ANGELSCRIPT(pEntityIRelationship, pThis, pOther, param_2, &iNewReturn);
-    return iNewReturn == 114514 ? CALL_ORIGIN(gHookItems.IRelationship, IRelationship, pOther, param_2) : iNewReturn;
+    CALL_ANGELSCRIPT(pEntityIRelationship, entity, other, ignoreNoTarget, &iNewReturn);
+    return iNewReturn == 114514 ? chain->CallNext(entity, other, ignoreNoTarget) : iNewReturn;
 }
-#pragma endregion
 
-#pragma region GameDataHooks
-bool ResolveEntitySymbols()
+int OnGrappleGetMonsterType(
+    IHookChain<int, void*, void*>* chain,
+    void* /*userData*/,
+    void* grapple,
+    void* entity) noexcept
 {
-    auto serverBase = gpMetaUtilFuncs->pfnGetGameDllBase();
-#define RESOLVE_ENTITY(name) RESOLVE_FROM_GAMEDATA(server, name, META_GAMESYMBOL_KIND_FUNCTION, gHookItems.name.pfnCall)
-    RESOLVE_ENTITY(ApacheTraceAttack);
-    RESOLVE_ENTITY(OspreyTraceAttack);
-    RESOLVE_ENTITY(TurretTraceAttack);
-    RESOLVE_ENTITY(BreakableTraceAttack);
-    RESOLVE_ENTITY(BreakableTakeDamage);
-    RESOLVE_ENTITY(BreakableKilled);
-    RESOLVE_ENTITY(BaseMonsterTraceAttack);
-    RESOLVE_ENTITY(PlayerPostTakeDamage);
-    RESOLVE_ENTITY(PlayerTakeHealth);
-    RESOLVE_ENTITY(IRelationship);
-#undef RESOLVE_ENTITY
+    int uiFlag = 0;
+    CALL_ANGELSCRIPT(pGrappleCheckMonsterType, grapple, entity, &uiFlag);
+    if (uiFlag >= 1 && uiFlag <= 2)
+        return uiFlag;
+    return chain->CallNext(grapple, entity);
+}
+
+#undef CALL_ANGELSCRIPT
+
+} // namespace
+
+bool ResolveEntityHooksHost()
+{
+    DLHANDLE serverHandle = gpMetaUtilFuncs->pfnGetGameDllHandle ? gpMetaUtilFuncs->pfnGetGameDllHandle() : nullptr;
+    void*    serverBase   = gpMetaUtilFuncs->pfnGetGameDllBase ? gpMetaUtilFuncs->pfnGetGameDllBase() : nullptr;
+
+    if (!asexthook_bridge::AcquireEntityHooksHost(serverHandle, serverBase, &g_entityHooksSession))
+        return false;
+
+    LOG_MESSAGE(PLID, "Entity hooks backend: %s", asexthook_bridge::BackendKindName(g_entityHooksSession.backend));
     return true;
 }
 
 bool InstallEntityHooks()
 {
-    if (!gHooks.empty())
+    if (!g_entityHooksSession.host)
+        return false;
+
+    if (g_hTraceAttack != kInvalidHookHandle)
         return true;
-#define ITEM_HOOK(name)                                                                                                 \
-    do                                                                                                                  \
-    {                                                                                                                   \
-        auto& item = gHookItems.name;                                                                                   \
-        if (!item.pfnCall)                                                                                              \
-        {                                                                                                               \
-            LOG_ERROR(PLID, #name " gamedata has not been resolved");                                                   \
-            UninstallEntityHooks();                                                                                     \
-            return false;                                                                                               \
-        }                                                                                                               \
-        item.pfnOriginalCall = item.pfnCall;                                                                            \
-        item.pHook           = gpMetaUtilFuncs->pfnInlineHook(item.pfnCall, (void*)name, &item.pfnOriginalCall, false); \
-        if (!item.pHook)                                                                                                \
-        {                                                                                                               \
-            LOG_ERROR(PLID, "Failed to install " #name " hook");                                                        \
-            UninstallEntityHooks();                                                                                     \
-            return false;                                                                                               \
-        }                                                                                                               \
-        gHooks.push_back(item.pHook);                                                                                   \
-    } while (0)
-    ITEM_HOOK(ApacheTraceAttack);
-    ITEM_HOOK(OspreyTraceAttack);
-    ITEM_HOOK(TurretTraceAttack);
-    ITEM_HOOK(BreakableTraceAttack);
-    ITEM_HOOK(BreakableTakeDamage);
-    ITEM_HOOK(BreakableKilled);
-    ITEM_HOOK(BaseMonsterTraceAttack);
-    ITEM_HOOK(PlayerPostTakeDamage);
-    ITEM_HOOK(PlayerTakeHealth);
-    ITEM_HOOK(IRelationship);
-#undef ITEM_HOOK
+
+    if (!asexthook_bridge::ActivateEntityHooksHost(&g_entityHooksSession))
+        return false;
+
+    auto* host             = g_entityHooksSession.host;
+    g_hTraceAttack         = host->RegisterTraceAttackHook(&OnTraceAttack, nullptr);
+    g_hBreakableTakeDamage = host->RegisterBreakableTakeDamageHook(&OnBreakableTakeDamage, nullptr);
+    g_hBreakableKilled     = host->RegisterBreakableKilledHook(&OnBreakableKilled, nullptr);
+    g_hPlayerTakeDamage    = host->RegisterPlayerTakeDamageHook(&OnPlayerTakeDamage, nullptr);
+    g_hPlayerTakeHealth    = host->RegisterPlayerTakeHealthHook(&OnPlayerTakeHealth, nullptr);
+    g_hEntityRelationship  = host->RegisterEntityRelationshipHook(&OnEntityRelationship, nullptr);
+    g_hGrappleMonsterType  = host->RegisterGrappleGetMonsterTypeHook(&OnGrappleGetMonsterType, nullptr);
+
+    if (g_hTraceAttack == kInvalidHookHandle ||
+        g_hBreakableTakeDamage == kInvalidHookHandle ||
+        g_hBreakableKilled == kInvalidHookHandle ||
+        g_hPlayerTakeDamage == kInvalidHookHandle ||
+        g_hPlayerTakeHealth == kInvalidHookHandle ||
+        g_hEntityRelationship == kInvalidHookHandle ||
+        g_hGrappleMonsterType == kInvalidHookHandle)
+    {
+        LOG_ERROR(PLID, "Failed to register one or more entity hooks on %s backend", asexthook_bridge::BackendKindName(g_entityHooksSession.backend));
+        UninstallEntityHooks();
+        return false;
+    }
+
     return true;
 }
 
 void UninstallEntityHooks()
 {
-    for (auto iter = gHooks.begin(); iter != gHooks.end(); iter++)
+    if (g_entityHooksSession.host)
     {
-        if (*iter)
+        auto* host = g_entityHooksSession.host;
+        if (g_hTraceAttack != kInvalidHookHandle)
         {
-            gpMetaUtilFuncs->pfnUnHook(*iter);
-            *iter = nullptr;
+            host->UnregisterTraceAttackHook(g_hTraceAttack);
+            g_hTraceAttack = kInvalidHookHandle;
+        }
+        if (g_hBreakableTakeDamage != kInvalidHookHandle)
+        {
+            host->UnregisterBreakableTakeDamageHook(g_hBreakableTakeDamage);
+            g_hBreakableTakeDamage = kInvalidHookHandle;
+        }
+        if (g_hBreakableKilled != kInvalidHookHandle)
+        {
+            host->UnregisterBreakableKilledHook(g_hBreakableKilled);
+            g_hBreakableKilled = kInvalidHookHandle;
+        }
+        if (g_hPlayerTakeDamage != kInvalidHookHandle)
+        {
+            host->UnregisterPlayerTakeDamageHook(g_hPlayerTakeDamage);
+            g_hPlayerTakeDamage = kInvalidHookHandle;
+        }
+        if (g_hPlayerTakeHealth != kInvalidHookHandle)
+        {
+            host->UnregisterPlayerTakeHealthHook(g_hPlayerTakeHealth);
+            g_hPlayerTakeHealth = kInvalidHookHandle;
+        }
+        if (g_hEntityRelationship != kInvalidHookHandle)
+        {
+            host->UnregisterEntityRelationshipHook(g_hEntityRelationship);
+            g_hEntityRelationship = kInvalidHookHandle;
+        }
+        if (g_hGrappleMonsterType != kInvalidHookHandle)
+        {
+            host->UnregisterGrappleGetMonsterTypeHook(g_hGrappleMonsterType);
+            g_hGrappleMonsterType = kInvalidHookHandle;
         }
     }
-    gHooks.clear();
 }
-#pragma endregion
+
+void ReleaseEntityHooks()
+{
+    UninstallEntityHooks();
+    asexthook_bridge::ReleaseEntityHooksHost(&g_entityHooksSession);
+}

@@ -286,6 +286,6 @@ C_DLLEXPORT int GetEngineFunctions(enginefuncs_t* pengfuncsFromEngine,
     }
     memcpy(pengfuncsFromEngine, &meta_engfuncs, sizeof(enginefuncs_t));
 
-    return InstallEngineHook();
+    return TRUE;
 }
 #pragma endregion

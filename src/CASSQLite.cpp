@@ -35,7 +35,34 @@ typedef int (*fnSQLite3Close)(sqlite3*);
 fnSQLite3Close SQLite3_Close;
 
 typedef void (*fnSQLite3Free)(void*);
-fnSQLite3Free SQLite3_Free;
+fnSQLite3Free SQLite3_Free = nullptr;
+
+namespace
+{
+bool g_bSQLite3Ready = false;
+
+asIScriptEngine* GetScriptEngine()
+{
+    if (ASEXT_GetScriptEngine)
+    {
+        if (auto* engine = ASEXT_GetScriptEngine())
+            return engine;
+    }
+    auto* manager = ASEXT_GetServerManager ? ASEXT_GetServerManager() : nullptr;
+    return manager ? manager->scriptEngine : nullptr;
+}
+
+CASModule* GetCurrentModule()
+{
+    if (ASEXT_GetCurrentModule)
+    {
+        if (auto* mod = ASEXT_GetCurrentModule())
+            return mod;
+    }
+    auto* manager = ASEXT_GetServerManager ? ASEXT_GetServerManager() : nullptr;
+    return manager ? manager->curModule : nullptr;
+}
+} // namespace
 
 CASSQLite::CASSQLite(CString* szPath, int iMode)
 {
@@ -57,18 +84,26 @@ CASSQLite::CASSQLite(CString* szPath, int iMode)
         m_szStoredPath = szPath->c_str();
 
     m_iMode = iMode;
-    SQLite3_Open(m_szStoredPath.c_str(), &m_pDatabase, m_iMode, nullptr);
-    m_bAviliable = true;
-    m_bClosed    = false;
+    if (g_bSQLite3Ready && SQLite3_Open)
+    {
+        const int rc = SQLite3_Open(m_szStoredPath.c_str(), &m_pDatabase, m_iMode, nullptr);
+        m_bAviliable = (rc == 0 && m_pDatabase != nullptr);
+        m_bClosed    = !m_bAviliable;
+    }
+    else
+    {
+        m_pDatabase  = nullptr;
+        m_bAviliable = false;
+        m_bClosed    = false;
+    }
 
-    CASServerManager* manager = ASEXT_GetServerManager();
-    asIScriptEngine*  engine  = manager->scriptEngine;
-    m_pItemInfo               = engine->GetTypeInfoByName("CSQLite");
+    asIScriptEngine* engine = GetScriptEngine();
+    m_pItemInfo             = engine->GetTypeInfoByName("CSQLite");
 }
 CASSQLite* CASSQLite::Factory(CString* szPath, int iMode)
 {
     CASSQLite* obj = new CASSQLite(szPath, iMode);
-    ASEXT_GetServerManager()->scriptEngine->NotifyGarbageCollectorOfNewObject(obj, obj->m_pItemInfo);
+    GetScriptEngine()->NotifyGarbageCollectorOfNewObject(obj, obj->m_pItemInfo);
     return obj;
 }
 int CASSQLite::Call(CString* sql, fnSqlCallBack callback, aslScriptFunction* pfnASCallBack, void* any, CString* errMsg)
@@ -95,7 +130,7 @@ int CASSQLite::Call(CString* sql, fnSqlCallBack callback, aslScriptFunction* pfn
 }
 int CASSQLite::Open()
 {
-    if (!m_bClosed || !m_bAviliable)
+    if (!g_bSQLite3Ready || !SQLite3_Open || !m_bClosed || !m_bAviliable)
         return 1;
     m_bClosed = false;
     return SQLite3_Open(m_szStoredPath.c_str(), &m_pDatabase, m_iMode, nullptr);
@@ -152,7 +187,7 @@ int CASSQLite::ExecWithCallBack(CString* sql, aslScriptFunction* pfnASCallBack, 
 }
 void CASSQLite::Close()
 {
-    if (m_pDatabase)
+    if (m_pDatabase && SQLite3_Close)
     {
         SQLite3_Close(m_pDatabase);
         m_pDatabase = nullptr;
@@ -166,9 +201,8 @@ CASSQLite::~CASSQLite()
 }
 int CASSQLite::Sqlite3Callback(void* param, int column_size, char* column_value[], char* column_name[])
 {
-    CASServerManager* manager = ASEXT_GetServerManager();
-    asIScriptEngine*  engine  = manager->scriptEngine;
-    asIScriptContext* ctx     = engine->RequestContext();
+    asIScriptEngine*  engine = GetScriptEngine();
+    asIScriptContext* ctx    = engine->RequestContext();
 
     asITypeInfo*       aryInfo       = engine->GetTypeInfoByDecl("array<CSQLItem@>");
     asIScriptFunction* funcAryInsert = aryInfo->GetMethodByName("insertLast");
@@ -199,7 +233,7 @@ int CASSQLite::Sqlite3Callback(void* param, int column_size, char* column_value[
     void**             paramArray    = static_cast<void**>(param);
     aslScriptFunction* pfnASCallBack = static_cast<aslScriptFunction*>(paramArray[0]);
     void*              callbackParam = paramArray[1];
-    CASFunction*       m_callback    = ASEXT_CreateCASFunction(pfnASCallBack, ASEXT_GetServerManager()->curModule, 1);
+    CASFunction*       m_callback    = ASEXT_CreateCASFunction(pfnASCallBack, GetCurrentModule(), 1);
     //sqlite3_exec 每一行都会进入本回调，包装器用完必须释放，否则每行泄漏一个
     if (m_callback != nullptr)
     {
@@ -211,16 +245,41 @@ int CASSQLite::Sqlite3Callback(void* param, int column_size, char* column_value[
     return 0;
 }
 
-DLHANDLE pSqlite3DLLHandle;
+DLHANDLE pSqlite3DLLHandle = nullptr;
 void     CASSQLite::LoadSQLite3DLL()
 {
-    pSqlite3DLLHandle = DLOPEN(
+    static const char* const kCandidates[] = {
 #ifdef _WIN32
-        "svencoop/sqlite3.dll"
+#    if INTPTR_MAX == INT64_MAX
+        "svencoop/sqlite3_x64.dll",
+#    endif
+        "svencoop/sqlite3.dll",
+        "sqlite3.dll",
 #else
-        "svencoop/dlls/libsqlite3.so"
+#    if INTPTR_MAX == INT64_MAX
+        "svencoop/dlls/libsqlite3_x64.so",
+#    endif
+        "svencoop/dlls/libsqlite3.so",
+        "libsqlite3.so.0",
+        "libsqlite3.so",
 #endif
-    );
+    };
+
+    pSqlite3DLLHandle = nullptr;
+    for (const char* path : kCandidates)
+    {
+        pSqlite3DLLHandle = DLOPEN(path);
+        if (pSqlite3DLLHandle)
+            break;
+    }
+
+    if (!pSqlite3DLLHandle)
+    {
+        g_bSQLite3Ready = false;
+        LOG_MESSAGE(PLID, "SQLite3 runtime library not found; CSQLite will be unavailable.");
+        return;
+    }
+
 #define DLSYM_SQLite(pfn, handle, name) pfn = (decltype(pfn))DLSYM(handle, name)
     DLSYM_SQLite(SQLite3_Open, pSqlite3DLLHandle, "sqlite3_open_v2");
     DLSYM_SQLite(SQLite3_GetTable, pSqlite3DLLHandle, "sqlite3_get_table");
@@ -229,9 +288,27 @@ void     CASSQLite::LoadSQLite3DLL()
     DLSYM_SQLite(SQLite3_Close, pSqlite3DLLHandle, "sqlite3_close");
     DLSYM_SQLite(SQLite3_Free, pSqlite3DLLHandle, "sqlite3_free");
 #undef DLSYM_SQLite
+
+    g_bSQLite3Ready = SQLite3_Open && SQLite3_GetTable && SQLite3_FreeTable && SQLite3_Exec && SQLite3_Close && SQLite3_Free;
+    if (!g_bSQLite3Ready)
+    {
+        LOG_MESSAGE(PLID, "SQLite3 runtime library is missing required exports; CSQLite will be unavailable.");
+        CloseSQLite3DLL();
+    }
 }
 
 void CASSQLite::CloseSQLite3DLL()
 {
-    DLCLOSE(pSqlite3DLLHandle);
+    g_bSQLite3Ready   = false;
+    SQLite3_Open      = nullptr;
+    SQLite3_GetTable  = nullptr;
+    SQLite3_FreeTable = nullptr;
+    SQLite3_Exec      = nullptr;
+    SQLite3_Close     = nullptr;
+    SQLite3_Free      = nullptr;
+    if (pSqlite3DLLHandle)
+    {
+        DLCLOSE(pSqlite3DLLHandle);
+        pSqlite3DLLHandle = nullptr;
+    }
 }

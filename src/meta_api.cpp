@@ -61,8 +61,6 @@ static META_FUNCTIONS gMetaFunctionTable = {
     NULL,               // pfnGetNewDLLFunctions_Post	META; called after game DLL
     GetEngineFunctions, // pfnGetEngineFunctions	META; called before HL engine
     NULL,               // pfnGetEngineFunctions_Post	META; called after HL engine
-    NULL,               // pfnGetStudioBlendingInterface 2022/07/02 Added by hzqst
-    NULL,               // pfnGetStudioBlendingInterface_Post 2022/07/02 Added by hzqst
 };
 
 // Description of plugin
@@ -147,7 +145,7 @@ C_DLLEXPORT int Meta_Attach(PLUG_LOADTIME /* now */,
         return FALSE;
     }
     // Resolve every target before registering callbacks or installing hooks.
-    if (!ResolveEngineSymbols() || !ResolveEntitySymbols())
+    if (!ResolveEntityHooksHost())
         return FALSE;
 
     void* asextHandle = nullptr;
@@ -159,6 +157,7 @@ C_DLLEXPORT int Meta_Attach(PLUG_LOADTIME /* now */,
     if (!asextHandle)
     {
         LOG_ERROR(PLID, "asext dll handle not found!");
+        ReleaseEntityHooks();
         return FALSE;
     }
 
@@ -176,9 +175,7 @@ C_DLLEXPORT int Meta_Attach(PLUG_LOADTIME /* now */,
 C_DLLEXPORT int Meta_Detach(PLUG_LOADTIME /* now */,
                             PL_UNLOAD_REASON /* reason */)
 {
-
-    UninstallEngineHook();
-    UninstallEntityHooks();
+    ReleaseEntityHooks();
     CloseAngelScriptsItem();
     return TRUE;
 }

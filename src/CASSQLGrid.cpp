@@ -57,11 +57,15 @@ CASSQLGrid* CASSQLGrid::Factory(size_t row, size_t column)
     {
         (*iter).resize(column);
     }
-    obj->m_iRow               = row;
-    obj->m_iColumn            = column;
-    CASServerManager* manager = ASEXT_GetServerManager();
-    asIScriptEngine*  engine  = manager->scriptEngine;
-    asITypeInfo*      type    = engine->GetTypeInfoByName("CSQLGrid");
+    obj->m_iRow             = row;
+    obj->m_iColumn          = column;
+    asIScriptEngine* engine = ASEXT_GetScriptEngine ? ASEXT_GetScriptEngine() : nullptr;
+    if (!engine && ASEXT_GetServerManager)
+    {
+        auto* manager = ASEXT_GetServerManager();
+        engine        = manager ? manager->scriptEngine : nullptr;
+    }
+    asITypeInfo* type = engine->GetTypeInfoByName("CSQLGrid");
     engine->NotifyGarbageCollectorOfNewObject(obj, type);
     return obj;
 }
@@ -71,7 +75,7 @@ void CASSQLGrid::Set(size_t row, size_t column, CASSQLItem* pItem)
     m_aryData[row][column] = pItem;
 }
 
-CASSQLItem* CASSQLGrid::Get(size_t row, size_t column)
+CASSQLItem* CASSQLGrid::Get(uint32_t row, uint32_t column)
 {
     if (row >= m_iRow || column >= m_iColumn)
         return nullptr;
@@ -82,15 +86,15 @@ CASSQLItem* CASSQLGrid::Get(size_t row, size_t column)
         pItem->AddRef();
     return pItem;
 }
-CASSQLItem* CASSQLGrid::opIndex(size_t row, size_t column)
+CASSQLItem* CASSQLGrid::opIndex(uint32_t row, uint32_t column)
 {
     return Get(row, column);
 }
-size_t CASSQLGrid::Rows()
+uint32_t CASSQLGrid::Rows()
 {
-    return m_iRow;
+    return static_cast<uint32_t>(m_iRow);
 }
-size_t CASSQLGrid::Columns()
+uint32_t CASSQLGrid::Columns()
 {
-    return m_iColumn;
+    return static_cast<uint32_t>(m_iColumn);
 }

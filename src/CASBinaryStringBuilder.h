@@ -14,8 +14,8 @@ public:
     void Get(CString* szOutBuffer);
     void Set(CString* buffer);
 
-    size_t GetReadPointer();
-    void   SetReadPointer(size_t pointer);
+    uint32_t GetReadPointer();
+    void     SetReadPointer(uint32_t pointer);
 
     void WriteInt(int value);
     void WriteLong(int64 value);

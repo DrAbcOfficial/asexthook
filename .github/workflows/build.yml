@@ -55,6 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, ubuntu-24.04]
+        arch: [x86, x64]
         config: ${{ fromJSON(inputs.release_only && '["Release"]' || '["Debug", "Release"]') }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -76,23 +77,27 @@ jobs:
           METAMOD_SHA: ${{ inputs.metamod_sha }}
         shell: bash
         run: python scripts/upstream.py checkout --asext-sha "$ASEXT_SHA" --metamod-sha "$METAMOD_SHA"
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && matrix.arch == 'x86'
         run: sudo apt-get update && sudo apt-get install -y gcc-multilib g++-multilib
-      - if: runner.os == 'Windows'
+      - if: runner.os == 'Windows' && matrix.arch == 'x86'
         run: cmake -S . -B build/x86/${{ matrix.config }} -A Win32
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Windows' && matrix.arch == 'x64'
+        run: cmake -S . -B build/x64/${{ matrix.config }} -A x64
+      - if: runner.os == 'Linux' && matrix.arch == 'x86'
         run: cmake -S . -B build/x86/${{ matrix.config }} -DCMAKE_BUILD_TYPE=${{ matrix.config }}
-      - run: cmake --build build/x86/${{ matrix.config }} --config ${{ matrix.config }} --parallel 4
-      - run: ctest --test-dir build/x86/${{ matrix.config }} -C ${{ matrix.config }} --output-on-failure
-      - run: cmake --install build/x86/${{ matrix.config }} --config ${{ matrix.config }}
+      - if: runner.os == 'Linux' && matrix.arch == 'x64'
+        run: cmake -S . -B build/x64/${{ matrix.config }} -DMETAMOD_64BIT=ON -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+      - run: cmake --build build/${{ matrix.arch }}/${{ matrix.config }} --config ${{ matrix.config }} --parallel 4
+      - run: ctest --test-dir build/${{ matrix.arch }}/${{ matrix.config }} -C ${{ matrix.config }} --output-on-failure
+      - run: cmake --install build/${{ matrix.arch }}/${{ matrix.config }} --config ${{ matrix.config }}
       - name: Verify and package
         env:
           PACKAGE_PLATFORM: ${{ runner.os == 'Windows' && 'windows' || 'linux' }}
         shell: bash
-        run: python scripts/package.py --config '${{ matrix.config }}' --platform "$PACKAGE_PLATFORM"
+        run: python scripts/package.py --config '${{ matrix.config }}' --platform "$PACKAGE_PLATFORM" --arch '${{ matrix.arch }}'
       - uses: actions/upload-artifact@v4
         with:
-          name: asexthook-${{ runner.os }}-x86-${{ matrix.config }}
+          name: asexthook-${{ runner.os }}-${{ matrix.arch }}-${{ matrix.config }}
           path: build/packages/*
           if-no-files-found: error
           retention-days: 14
