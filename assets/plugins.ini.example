@@ -2,13 +2,13 @@
 ; Start a fresh server after installing native AngelScript plugins.
 ;
 ; 32-bit (original GoldSrc / Sven Co-op or HLND2T x86):
-win32 addons/metamod/dlls/asext.dll
-win32 addons/metamod/dlls/asexthook.dll
-linux addons/metamod/dlls/asext.so
-linux addons/metamod/dlls/asexthook.so
+win32 addons/metamod/dlls/win32/asext.dll
+win32 addons/metamod/dlls/win32/asexthook.dll
+lin32 addons/metamod/dlls/linux/asext.so
+lin32 addons/metamod/dlls/linux/asexthook.so
 ;
 ; 64-bit (HLND2T x64 / Linux x86_64):
-; win64 addons/metamod/dlls/asext.dll
-; win64 addons/metamod/dlls/asexthook.dll
-; linux64 addons/metamod/dlls/asext.so
-; linux64 addons/metamod/dlls/asexthook.so
+win64 addons/metamod/dlls/win64/asext.dll
+win64 addons/metamod/dlls/win64/asexthook.dll
+lin64 addons/metamod/dlls/linux64/asext.so
+lin64 addons/metamod/dlls/linux64/asexthook.so

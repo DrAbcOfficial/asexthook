@@ -71,7 +71,7 @@ meta_gamesymbol_status_t Resolve(void* base, const char* name, meta_gamesymbol_k
 const char* SymbolStatus(meta_gamesymbol_status_t) { return "mock symbol missing"; }
 int         Load(plid_t, const char* path, PLUG_LOADTIME now, void** handle)
 {
-    Check(PT_ANYTIME == now && std::strstr(path, "addons/metamod/dlls/asext."), "ASExt load request");
+    Check(PT_ANYTIME == now && 0 == std::strcmp(path, ASEXT_PLUGIN_PATH), "ASExt load request");
     *handle = g_dependencyHandle;
     return *handle ? 0 : -1;
 }
