@@ -137,6 +137,46 @@ public:
         return m_GrappleGetMonsterTypeHooks.Unregister(handle);
     }
 
+    HookHandle RegisterMonsterTakeDamageHook(
+        HookCallbackFn<int, goldsrcext::svencoop::MonsterTakeDamageKind, void*, edict_s*, entvars_s*, entvars_s*, float, int>,
+        void*,
+        std::int32_t) noexcept override
+    {
+        return goldsrcext::kInvalidHookHandle;
+    }
+
+    bool UnregisterMonsterTakeDamageHook(HookHandle) noexcept override { return false; }
+
+    HookHandle RegisterFireBulletsHook(
+        HookCallbackFn<void, void*, edict_s*, std::uint32_t, const float*, const float*, const float*, float, int, int, int, entvars_s*, int>,
+        void*,
+        std::int32_t) noexcept override
+    {
+        return goldsrcext::kInvalidHookHandle;
+    }
+
+    bool UnregisterFireBulletsHook(HookHandle) noexcept override { return false; }
+
+    HookHandle RegisterMonsterGetScheduleOfTypeHook(
+        HookCallbackFn<void*, goldsrcext::svencoop::MonsterScheduleKind, void*, edict_s*, int>,
+        void*,
+        std::int32_t) noexcept override
+    {
+        return goldsrcext::kInvalidHookHandle;
+    }
+
+    bool UnregisterMonsterGetScheduleOfTypeHook(HookHandle) noexcept override { return false; }
+
+    HookHandle RegisterPlayerAmmoAddHook(
+        HookCallbackFn<bool, void*, edict_s*, void*, edict_s*>,
+        void*,
+        std::int32_t) noexcept override
+    {
+        return goldsrcext::kInvalidHookHandle;
+    }
+
+    bool UnregisterPlayerAmmoAddHook(HookHandle) noexcept override { return false; }
+
     void ClearHooks() noexcept
     {
         m_TraceAttackHooks.Clear();
