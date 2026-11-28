@@ -43,9 +43,15 @@ def pe_exports(data, offset):
     return exports
 
 
+def dll_subdir(platform, arch):
+    if platform == "windows":
+        return "win64" if arch == "x64" else "win32"
+    return "linux64" if arch == "x64" else "linux"
+
+
 def verify(prefix, platform, arch):
     suffix = ".dll" if platform == "windows" else ".so"
-    dlls = prefix / "addons/metamod/dlls"
+    dlls = prefix / "addons/metamod/dlls" / dll_subdir(platform, arch)
     expected_pe_machine = 0x14C if arch == "x86" else 0x8664
     expected_elf_class = b"\x7fELF\x01" if arch == "x86" else b"\x7fELF\x02"
     expected_elf_machine = 3 if arch == "x86" else 62
@@ -157,7 +163,7 @@ def main():
             with tarfile.open(archive, "w:gz") as stream:
                 stream.add(stage / "build", arcname="build")
             with tarfile.open(archive) as stream:
-                if not stream.getmember("build/addons/metamod/dlls/asexthook.so").isfile():
+                if not stream.getmember(f"build/addons/metamod/dlls/{dll_subdir(args.platform, args.arch)}/asexthook.so").isfile():
                     raise ValueError("Plugin missing from archive")
     print(f"Verified package: {archive}")
 

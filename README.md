@@ -58,9 +58,11 @@ Used HTML Generator [Here](https://github.com/sven-coop/sven-coop.github.io)
    (x86 packages also include ASExt and ASExtHook gamedata; x64 builds use native
    `GoldSrcExt` interfaces instead of gamedata). Extract and merge `build/addons/`
    into `svencoop/addons/`.
-2. Configure `svencoop/liblist.gam` to use
-   `gamedll "addons/metamod/dlls/metamod.dll"` on Windows or
-   `gamedll_linux "addons/metamod/dlls/metamod.so"` on Linux.
+2. Configure `svencoop/liblist.gam` to use the per-architecture Metamod binary:
+   `gamedll "addons/metamod/dlls/win32/metamod.dll"` (Windows x86),
+   `gamedll "addons/metamod/dlls/win64/metamod.dll"` (Windows x64),
+   `gamedll_linux "addons/metamod/dlls/linux/metamod.so"` (Linux i386), or
+   `gamedll_linux "addons/metamod/dlls/linux64/metamod.so"` (Linux x86_64).
 3. Merge the lines for your platform from `addons/metamod/plugins.ini.example`
    into the existing `addons/metamod/plugins.ini`, loading ASExt before ASExtHook.
    Preserve existing plugin entries and server configuration.
@@ -100,7 +102,7 @@ cmake --install build/x86/Release --config Release
 python scripts/package.py --config Release --platform windows --arch x86
 
 # x64 (64-bit)
-cmake -S . -B build/x64/Release -A x64
+cmake -S . -B build/x64/Release -A x64 -DMMFG_SYNC_GAMEDATA=OFF
 cmake --build build/x64/Release --config Release --parallel 4
 ctest --test-dir build/x64/Release -C Release --output-on-failure
 cmake --install build/x64/Release --config Release
@@ -118,7 +120,7 @@ cmake --install build/x86/Release
 python3 scripts/package.py --config Release --platform linux --arch x86
 
 # x64 (64-bit)
-cmake -S . -B build/x64/Release -DCMAKE_BUILD_TYPE=Release -DMMFG_TARGET_ARCH=x64
+cmake -S . -B build/x64/Release -DMETAMOD_64BIT=ON -DCMAKE_BUILD_TYPE=Release -DMMFG_SYNC_GAMEDATA=OFF
 cmake --build build/x64/Release --parallel 4
 ctest --test-dir build/x64/Release --output-on-failure
 cmake --install build/x64/Release
