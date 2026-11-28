@@ -90,7 +90,7 @@ def verify(prefix, platform, arch):
                 else "scripts/manifests/asexthook.json")
             subprocess.run([sys.executable, "-B", str(root / "metamod/scripts/sync-gamedata.py"),
                             "--manifest", str(manifest), "--target-dir", str(gamedata), "--validate-only"], check=True)
-    for file in ("addons/metamod/plugins.ini.example", "examples/CSQLite.as", "docs/index.html",
+    for file in ("addons/metamod/plugins.ini.example", "examples/CBinaryStringBuilder.as", "docs/index.html",
                  "assets/logo.png", "README.md", "LICENSE", "THIRD_PARTY.md", "licenses/astemplate-LICENSE"):
         if not (prefix / file).is_file():
             raise ValueError(f"Missing installed file: {file}")

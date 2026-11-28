@@ -55,12 +55,6 @@ add_library(asexthook SHARED
     src/CASBaseObject.h
     src/CASBinaryStringBuilder.cpp
     src/CASBinaryStringBuilder.h
-    src/CASSQLGrid.cpp
-    src/CASSQLGrid.h
-    src/CASSQLItem.cpp
-    src/CASSQLItem.h
-    src/CASSQLite.cpp
-    src/CASSQLite.h
     src/dll_hook.cpp
     src/dllapi.cpp
     src/dlldef.h

@@ -176,6 +176,5 @@ C_DLLEXPORT int Meta_Detach(PLUG_LOADTIME /* now */,
                             PL_UNLOAD_REASON /* reason */)
 {
     ReleaseEntityHooks();
-    CloseAngelScriptsItem();
     return TRUE;
 }

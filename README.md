@@ -64,15 +64,8 @@ Used HTML Generator [Here](https://github.com/sven-coop/sven-coop.github.io)
 3. Merge the lines for your platform from `addons/metamod/plugins.ini.example`
    into the existing `addons/metamod/plugins.ini`, loading ASExt before ASExtHook.
    Preserve existing plugin entries and server configuration.
-4. SQLite is loaded dynamically at runtime:
-   - x86 uses the game's existing runtime: `svencoop/sqlite3.dll` on Windows or
-     `svencoop/dlls/libsqlite3.so` on Linux, relative to the server working directory.
-   - x64 probes `svencoop/sqlite3_x64.dll`, `svencoop/sqlite3.dll`, `sqlite3_x64.dll`,
-     `sqlite3.dll` on Windows (and `svencoop/dlls/libsqlite3_x64.so`,
-     `svencoop/dlls/libsqlite3.so`, `libsqlite3_x64.so`, `libsqlite3.so.0`,
-     `libsqlite3.so` on Linux). If no compatible 64-bit SQLite runtime is present,
-     ASExtHook still loads normally and `CSQLite` reports unavailable.
-   No separate SQLite library is bundled.
+4. SQLite support (`CSQLite`, `CSQLGrid`, `CSQLItem`) has been extracted into the
+   standalone plugin [`metamod-svencoop/assqlite`](https://github.com/metamod-svencoop/assqlite).
 5. Start the server and check `meta list` and the Metamod log for successful
    ASExt/ASExtHook initialization. Compatible ASExt/ASExtHook gamedata (x86) or
    `GoldSrcExt` interfaces (x64) and game binaries are required. Restart the server
@@ -187,8 +180,10 @@ signature or entity-vtable lookup fallback.
 | `IRelationship` | `player` → `IRelationship` |
 
 The obsolete `SendScoreInfo` and `BaseMonsterTakeDamage` (`MonsterPostTakeDamage`) hooks
-have been retired and removed. ASExt's existing private-symbol manifest is
-maintained in its submodule. SQLite and ASExt API imports use public exports.
+have been retired and removed, and SQLite support has been moved to
+[`metamod-svencoop/assqlite`](https://github.com/metamod-svencoop/assqlite). ASExt's
+existing private-symbol manifest is maintained in its submodule. ASExt API imports use
+public exports.
 
 Runtime verification on 2026-10-23 used Windows x86 Debug, Sven Co-op 5.26 / engine
 build 10257, and the `crossfire` listen server. All 11 targets were resolved and
@@ -267,7 +262,6 @@ class HealthInfo{
 |CEngineFuncs|bool ClassMemcpy(?& in src, ?& in dst)|copy class, If src and dst are different type, return false. If not class ref, crash game.|
 |---|---|---|
 |CBinaryStringBuilder|More info click url👉|[CBinaryStringBuilder](https://drabcofficial.github.io/asexthook/CBinaryStringBuilder.htm)|
-|CSQLite|More info click url👉|[CSQLite](https://drabcofficial.github.io/asexthook/CSQLite.htm)|
 
 
 ###  3.4. <a name='ExpansionMethodExamples'></a>Expansion Method Examples
