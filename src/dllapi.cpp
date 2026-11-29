@@ -44,9 +44,6 @@
 static bool s_HookedFlag = false;
 static void ServerActivate(edict_t* pEdictList, int edictCount, int clientMax)
 {
-    extern void LoadGMRFromCFG();
-    LoadGMRFromCFG();
-
     if (s_HookedFlag)
     {
         SET_META_RESULT(MRES_IGNORED);
@@ -175,12 +172,6 @@ C_DLLEXPORT int GetEntityAPI2(DLL_FUNCTIONS* pFunctionTable,
 #pragma endregion
 
 #pragma region PostHook
-static void GameInitPost()
-{
-    static cvar_t fixgmr = {const_cast<char*>("sv_fixgmr"), const_cast<char*>("1"), FCVAR_SERVER};
-    CVAR_REGISTER(&fixgmr);
-    SET_META_RESULT(MRES_HANDLED);
-}
 static int Spawn_Post(edict_t* pent)
 {
     if (pent != nullptr)
@@ -222,16 +213,16 @@ static int AddToFullPack_Post(struct entity_state_s* state, int entindex, edict_
     return 1;
 }
 static DLL_FUNCTIONS gFunctionTable_Post = {
-    GameInitPost, // pfnGameInit
-    Spawn_Post,   // pfnSpawn
-    NULL,         // pfnThink
-    NULL,         // pfnUse
-    NULL,         // pfnTouch
-    NULL,         // pfnBlocked
-    NULL,         // pfnKeyValue
-    NULL,         // pfnSave
-    NULL,         // pfnRestore
-    NULL,         // pfnSetAbsBox
+    NULL,       // pfnGameInit
+    Spawn_Post, // pfnSpawn
+    NULL,       // pfnThink
+    NULL,       // pfnUse
+    NULL,       // pfnTouch
+    NULL,       // pfnBlocked
+    NULL,       // pfnKeyValue
+    NULL,       // pfnSave
+    NULL,       // pfnRestore
+    NULL,       // pfnSetAbsBox
 
     NULL, // pfnSaveWriteFields
     NULL, // pfnSaveReadFields

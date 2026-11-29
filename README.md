@@ -273,9 +273,7 @@ class HealthInfo{
 
 ###  3.5. <a name='ExpansionCVar'></a>3.5 Expansion CVar
 
-|CVar|default|explain|
-|--|--|--|
-|sv_fixgmr|1|add gmr found before SV_ModelIndex to fix gmr crash game|
+AngelScriptHookExt registers no cvar. `sv_fixgmr`, which looked up a model of the map's global model replacement file by its replacement in `SV_ModelIndex`, moved to the standalone Metamod plugin [FixGMR](https://github.com/metamod-svencoop/fixgmr) with the same cvar name and default. Install FixGMR to keep the fix.
 
 ###  3.6. <a name='CurrentExpansionHooks'></a>Current Expansion Hooks
 
