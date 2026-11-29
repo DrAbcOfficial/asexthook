@@ -169,8 +169,8 @@ int main(int argc, char** argv)
     Check(g_errors == errorsBefore + 1, "log missing ISvenCoopEntityHooksExt on 64-bit");
 #endif
 
-    Check(functions.pfnGetEntityAPI2 && functions.pfnGetEntityAPI2_Post && functions.pfnGetEngineFunctions,
-          "publish plugin function table");
+    Check(functions.pfnGetEntityAPI2 && functions.pfnGetEntityAPI2_Post && !functions.pfnGetEngineFunctions,
+          "publish plugin function table without engine hooks");
     DLL_FUNCTIONS hooks{};
     int           version = 0;
     Check(FALSE == functions.pfnGetEntityAPI2(&hooks, &version), "reject wrong entity API version");
@@ -178,10 +178,6 @@ int main(int argc, char** argv)
     Check(TRUE == functions.pfnGetEntityAPI2(&hooks, &version), "provide entity API table");
     Check(TRUE == functions.pfnGetEntityAPI2_Post(&hooks, &version), "provide post entity API table");
     Check(nullptr != hooks.pfnAddToFullPack, "publish post AddToFullPack hook");
-    version = 0;
-    Check(FALSE == functions.pfnGetEngineFunctions(&engine, &version), "reject wrong engine API version");
-    Check(ENGINE_INTERFACE_VERSION == version, "report engine API version");
-    Check(TRUE == functions.pfnGetEngineFunctions(&engine, &version), "provide engine API table");
     Check(g_errors >= 6, "log dependency and handshake failures");
     std::puts("Plugin ABI smoke passed (mock host; no game address hooks executed).");
     return 0;

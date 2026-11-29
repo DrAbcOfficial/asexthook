@@ -59,7 +59,7 @@ static META_FUNCTIONS gMetaFunctionTable = {
     GetEntityAPI2_Post, // pfnGetEntityAPI2_Post		META; called after game DLL
     NULL,               // pfnGetNewDLLFunctions		HL SDK2; called before game DLL
     NULL,               // pfnGetNewDLLFunctions_Post	META; called after game DLL
-    GetEngineFunctions, // pfnGetEngineFunctions	META; called before HL engine
+    NULL,               // pfnGetEngineFunctions	META; called before HL engine
     NULL,               // pfnGetEngineFunctions_Post	META; called after HL engine
 };
 

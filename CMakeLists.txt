@@ -58,7 +58,6 @@ add_library(asexthook SHARED
     src/dll_hook.cpp
     src/dllapi.cpp
     src/dlldef.h
-    src/engine_api.cpp
     src/engine_hook.cpp
     src/enginedef.h
     src/extern_hook.h
