@@ -148,7 +148,7 @@ build trees, and x86 packaging validates both catalogs against their consumer ma
 
 On x64 (and on x86 servers that expose `GoldSrcExt`), ASExtHook registers its 11 server
 hooks through the native `CreateInterface` contract `ISvenCoopEntityHooksExt`
-(`SvenCoopServerExt_EntityHooks_001`) provided by `SvenCoopSDK`, without requiring byte
+(`SvenCoopServerExt_EntityHooks_002`) provided by `SvenCoopSDK`, without requiring byte
 signatures, inline binary patching, or gamedata.
 
 On legacy 32-bit Sven Co-op servers without `ISvenCoopEntityHooksExt`, ASExtHook falls back

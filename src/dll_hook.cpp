@@ -31,6 +31,7 @@ HookHandle g_hGrappleMonsterType  = kInvalidHookHandle;
         (*ASEXT_CallHook)(g_AngelHook.pfn, 0, __VA_ARGS__); \
     }
 
+// Native frame aborts can unwind through both script dispatch and CallNext.
 void OnTraceAttack(
     IHookChain<void, EntityTraceAttackKind, void*, edict_s*, entvars_s*, float, const float*, void*, int>* chain,
     void* /*userData*/,
@@ -41,7 +42,7 @@ void OnTraceAttack(
     float                 flDamage,
     const float*          vecDir,
     void*                 traceResult,
-    int                   bitsDamageType) noexcept
+    int                   bitsDamageType)
 {
     vec3_t dir(
         vecDir ? vecDir[0] : 0.0f,
@@ -77,7 +78,7 @@ int OnBreakableTakeDamage(
     entvars_s* pevInflictor,
     entvars_s* pevAttacker,
     float      flDamage,
-    int        bitsDamageType) noexcept
+    int        bitsDamageType)
 {
     damageinfo_t dmg = {
         entity,
@@ -94,7 +95,7 @@ void OnBreakableKilled(
     void* /*userData*/,
     void*      entity,
     entvars_s* pevAttacker,
-    int        iGib) noexcept
+    int        iGib)
 {
     CALL_ANGELSCRIPT(pBreakableKilled, entity, pevAttacker, iGib);
     chain->CallNext(entity, pevAttacker, iGib);
@@ -107,7 +108,7 @@ int OnPlayerTakeDamage(
     entvars_s* pevInflictor,
     entvars_s* pevAttacker,
     float      flDamage,
-    int        bitsDamageType) noexcept
+    int        bitsDamageType)
 {
     damageinfo_t dmg = {
         player,
@@ -126,7 +127,7 @@ bool OnPlayerTakeHealth(
     void* player,
     float flHealth,
     int   bitsDamageType,
-    int   healthCap) noexcept
+    int   healthCap)
 {
     healthinfo_t info = {
         player,
@@ -142,7 +143,7 @@ int OnEntityRelationship(
     void* /*userData*/,
     void* entity,
     void* other,
-    bool  ignoreNoTarget) noexcept
+    bool  ignoreNoTarget)
 {
     int iNewReturn = 114514;
     CALL_ANGELSCRIPT(pEntityIRelationship, entity, other, ignoreNoTarget, &iNewReturn);
@@ -153,7 +154,7 @@ int OnGrappleGetMonsterType(
     IHookChain<int, void*, void*>* chain,
     void* /*userData*/,
     void* grapple,
-    void* entity) noexcept
+    void* entity)
 {
     int uiFlag = 0;
     CALL_ANGELSCRIPT(pGrappleCheckMonsterType, grapple, entity, &uiFlag);
