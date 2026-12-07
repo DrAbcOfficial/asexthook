@@ -12,7 +12,7 @@ public:
     virtual void ReleaseReferences(asIScriptEngine* engine) override;
 
     void Get(CString* szOutBuffer);
-    void Set(CString* buffer);
+    bool Set(CString* buffer);
 
     uint32_t GetReadPointer();
     void     SetReadPointer(uint32_t pointer);
