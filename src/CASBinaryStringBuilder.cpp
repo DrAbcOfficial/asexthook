@@ -75,7 +75,7 @@ void CBinaryStringBuilder::Get(CString* szOutBuffer)
     szOutBuffer->assign(temp, m_szBuffer.size());
     delete[] temp;
 }
-void CBinaryStringBuilder::Set(CString* buffer)
+bool CBinaryStringBuilder::Set(CString* buffer)
 {
     m_szBuffer.clear();
     for (size_t i = 0; i < buffer->length(); i++)
@@ -83,6 +83,7 @@ void CBinaryStringBuilder::Set(CString* buffer)
         m_szBuffer.push_back(buffer->chatAt(i));
     }
     m_iReadPointer = 0;
+    return true;
 }
 uint32_t CBinaryStringBuilder::GetReadPointer()
 {
